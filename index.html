@@ -1,0 +1,318 @@
+<!DOCTYPE html><html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>STLP — Smart Sea Transport (Prototype)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-sA+e2G6kJv0sKk3Gq6qkG6QH1bQ6qYkz8qQv1mYf5r0=" crossorigin=""/>
+  <style>
+    :root{--brand:#006bb3;--dark:#003a70;--muted:#6b7280}
+    *{box-sizing:border-box}
+    body{font-family:Inter, system-ui, -apple-system, Arial; margin:0; background:#f4f6f9; color:#0f172a}
+    header{background:var(--dark); color:#fff; padding:14px 20px; display:flex; align-items:center; justify-content:space-between}
+    .logo{font-weight:700; letter-spacing:0.6px}
+    nav a{color:#dbeafe; margin-left:18px; text-decoration:none}
+    main{padding:20px; max-width:1100px; margin:18px auto}
+.hero{background:linear-gradient(90deg,var(--dark),var(--brand)); color:#fff; padding:36px; border-radius:12px}
+.hero h1{margin:0 0 6px; font-size:28px}
+.hero p{margin:0 0 12px; opacity:0.95}
+
+.search-box{background:#fff; padding:14px; border-radius:10px; box-shadow:0 6px 20px rgba(2,6,23,0.06); display:flex; gap:8px; align-items:center}
+.search-box input, .search-box select, .search-box button{padding:10px 12px; border-radius:8px; border:1px solid #e6edf3; font-size:14px}
+.search-box button{background:var(--brand); color:#fff; border:none; cursor:pointer}
+
+.grid{display:grid; grid-template-columns: 1fr 380px; gap:18px; margin-top:18px}
+.card{background:#fff; padding:12px; border-radius:10px; box-shadow:0 4px 12px rgba(2,6,23,0.04)}
+
+.schedule-item{display:flex; justify-content:space-between; align-items:center; padding:10px 6px; border-bottom:1px dashed #eef2f7}
+.muted{color:var(--muted)}
+.btn{padding:8px 12px; border-radius:8px; border:none; cursor:pointer}
+.btn-primary{background:var(--brand); color:#fff}
+.btn-ghost{background:transparent; border:1px solid #e6edf3}
+
+#map{height:420px; border-radius:8px}
+
+.modal-backdrop{position:fixed; inset:0; background:rgba(2,6,23,0.45); display:flex; align-items:center; justify-content:center}
+.modal{background:#fff; width:520px; max-width:94%; border-radius:10px; padding:16px}
+
+@media(max-width:900px){.grid{grid-template-columns:1fr;}.hero h1{font-size:22px}}
+
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">STLP</div>
+    <nav>
+      <a href="#home" data-link>Home</a>
+      <a href="#jadwal" data-link>Jadwal</a>
+      <a href="#pelacakan" data-link>Pelacakan</a>
+      <a href="#about" data-link>Tentang</a>
+      <a href="#login" data-link>Login</a>
+    </nav>
+  </header>  <main id="app">
+    <!-- Pages rendered by JS -->
+  </main>  <footer style="text-align:center;padding:18px;color:#6b7280">
+    © 2025 STLP Smart Sea Transport Prototype UI
+  </footer>  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-B2oQv4aGk0b1zF6x0g9r0Hk1s5x4y6qZ1+4E7q3gk= " crossorigin=""></script>  <script>
+    const app = document.getElementById('app');
+
+    const MOCK_ROUTES = [
+      {id:1, from:'Pelabuhan Bojonegoro', to:'Pulau Bawean', duration:180},
+      {id:2, from:'Pelabuhan Bojonegoro', to:'Pulau Madura', duration:120},
+      {id:3, from:'Pelabuhan Surabaya', to:'Pulau Karimunjawa', duration:360}
+    ];
+
+    const MOCK_SCHEDULES = [
+      {id:101, routeId:1, vessel:'KMP Nusantara I', depart:'2025-12-01T08:00:00', arrive:'2025-12-01T11:00:00', price:75000, seats:120},
+      {id:102, routeId:1, vessel:'KMP Samudra', depart:'2025-12-01T14:00:00', arrive:'2025-12-01T17:00:00', price:85000, seats:80},
+      {id:103, routeId:2, vessel:'KM Pelita', depart:'2025-12-02T09:30:00', arrive:'2025-12-02T11:30:00', price:50000, seats:100},
+    ];
+
+    const VESSELS = {
+      1: {id:1, name:'KMP Nusantara I', lat:-7.2, lon:112.7},
+      2: {id:2, name:'KMP Samudra', lat:-7.25, lon:112.74}
+    };
+
+    function el(html){ const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; }
+    function fmtDate(dstr){ const d=new Date(dstr); return d.toLocaleString('id-ID'); }
+
+    function HomePage(){
+      return (`
+        <section id="home">
+          <div class="hero">
+            <h1>Sistem Transportasi Laut Pintar</h1>
+            <p>Reservasi mudah, pelacakan real-time, dan data terintegrasi untuk mendukung konektivitas antarpulau.</p>
+            <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap">
+              <button class="btn btn-primary" onclick="navigate('#jadwal')">Lihat Jadwal</button>
+              <button class="btn btn-ghost" onclick="navigate('#pelacakan')">Lihat Pelacakan</button>
+            </div>
+          </div>
+
+          <div style="margin-top:16px" class="card">
+            <div class="search-box">
+              <select id="fromSelect">
+                <option>Pelabuhan Bojonegoro</option>
+                <option>Pelabuhan Surabaya</option>
+              </select>
+              <select id="toSelect">
+                <option>Pulau Bawean</option>
+                <option>Pulau Madura</option>
+                <option>Pulau Karimunjawa</option>
+              </select>
+              <input id="dateSearch" type="date" />
+              <button onclick="doSearch()">Cari Jadwal</button>
+            </div>
+
+            <div id="searchResults" style="margin-top:12px"></div>
+          </div>
+
+          <div class="grid">
+            <div class="card">
+              <h3>Jadwal Terbaru</h3>
+              <div id="latestSchedules">
+                <!-- filled by JS -->
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>Ringkasan Kapal</h3>
+              <div>
+                ${Object.values(VESSELS).map(v=>`<div style="margin-bottom:8px"><strong>${v.name}</strong><div class="muted">Pos saat ini: ${v.lat.toFixed(3)}, ${v.lon.toFixed(3)}</div></div>`).join('')}
+              </div>
+            </div>
+          </div>
+        </section>
+      `);
+    }
+
+    function JadwalPage(){
+      const items = MOCK_SCHEDULES.map(s=>{
+        const route = MOCK_ROUTES.find(r=>r.id===s.routeId) || {};
+        return `
+          <div class="schedule-item">
+            <div>
+              <div><strong>${s.vessel}</strong> — <span class="muted">${route.from} → ${route.to}</span></div>
+              <div class="muted">${fmtDate(s.depart)} — ${fmtDate(s.arrive)}</div>
+            </div>
+            <div style="text-align:right">
+              <div style="margin-bottom:6px"><strong>Rp ${s.price.toLocaleString('id-ID')}</strong></div>
+              <button class="btn btn-primary" onclick="openBooking(${s.id})">Pesan</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `<section id="jadwal" class="card"><h2>Daftar Jadwal</h2>${items}</section>`;
+    }
+
+    function PelacakanPage(){
+      return (`
+        <section id="pelacakan">
+          <div class="grid">
+            <div class="card">
+              <h3>Peta Pelacakan Real-time</h3>
+              <div id="map"></div>
+            </div>
+
+            <div class="card">
+              <h3>Daftar Kapal</h3>
+              <div id="vesselList">
+                ${Object.values(VESSELS).map(v=>`<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed #eef2f7"><div><strong>${v.name}</strong><div class="muted">ID: ${v.id}</div></div><div><button class="btn btn-ghost" onclick="centerVessel(${v.id})">Center</button></div></div>`).join('')}
+              </div>
+            </div>
+          </div>
+        </section>
+      `);
+    }
+
+    function AboutPage(){
+      return (`
+        <section class="card"><h2>Tentang STLP</h2>
+          <p>STLP adalah prototype sistem transportasi laut pintar untuk pemesanan tiket, pelacakan kapal real-time, dan integrasi data. Ini adalah UI early-stage yang bisa dihubungkan ke backend nyata.</p>
+        </section>
+      `);
+    }
+
+    function LoginPage(){
+      return (`
+        <section class="card" style="max-width:420px;margin:auto">
+          <h2>Login</h2>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <input id="loginEmail" placeholder="Email atau nomor HP" />
+            <input id="loginPass" placeholder="Password" type="password" />
+            <button class="btn btn-primary" onclick="fakeLogin()">Masuk</button>
+            <div style="text-align:center;margin-top:8px" class="muted">Belum punya akun? <a href="#register" data-link>Daftar</a></div>
+          </div>
+        </section>
+      `);
+    }
+
+    function RegisterPage(){
+      return (`
+        <section class="card" style="max-width:420px;margin:auto">
+          <h2>Daftar</h2>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <input id="regName" placeholder="Nama lengkap" />
+            <input id="regPhone" placeholder="No HP" />
+            <input id="regPass" placeholder="Password" type="password" />
+            <button class="btn btn-primary" onclick="fakeRegister()">Daftar</button>
+          </div>
+        </section>
+      `);
+    }
+
+    function render(){
+      const hash = location.hash || '#home';
+      if(hash.startsWith('#home')) app.innerHTML = HomePage();
+      else if(hash.startsWith('#jadwal')) app.innerHTML = JadwalPage();
+      else if(hash.startsWith('#pelacakan')) app.innerHTML = PelacakanPage();
+      else if(hash.startsWith('#about')) app.innerHTML = AboutPage();
+      else if(hash.startsWith('#login')) app.innerHTML = LoginPage();
+      else if(hash.startsWith('#register')) app.innerHTML = RegisterPage();
+      else app.innerHTML = HomePage();
+
+      populateLatestSchedules();
+      if(hash.startsWith('#pelacakan')) initMap();
+    }
+
+    window.addEventListener('hashchange', render);
+    window.addEventListener('load', render);
+
+    function navigate(hash){ location.hash = hash; }
+   
+    function doSearch(){
+      const from = document.getElementById('fromSelect').value;
+      const to = document.getElementById('toSelect').value;
+      const date = document.getElementById('dateSearch').value;
+      const matched = MOCK_SCHEDULES.filter(s=>{
+        const r = MOCK_ROUTES.find(r=>r.id===s.routeId);
+        return r && r.from===from && r.to===to;
+      });
+      const elRes = document.getElementById('searchResults');
+      if(!elRes) return;
+      if(matched.length===0) elRes.innerHTML = '<div class="muted" style="padding:12px">Tidak ada jadwal ditemukan untuk kombinasi ini.</div>';
+      else elRes.innerHTML = matched.map(m=>`<div style="padding:8px;border-bottom:1px dashed #eef2f7"><strong>${m.vessel}</strong><div class="muted">${fmtDate(m.depart)} — Rp ${m.price.toLocaleString('id-ID')}</div><div style="margin-top:8px"><button class='btn btn-primary' onclick='openBooking(${m.id})'>Pesan Sekarang</button></div></div>`).join('');
+    }
+
+    function populateLatestSchedules(){
+      const el = document.getElementById('latestSchedules');
+      if(!el) return;
+      el.innerHTML = MOCK_SCHEDULES.slice(0,3).map(s=>{
+        const r = MOCK_ROUTES.find(r=>r.id===s.routeId) || {};
+        return `<div style="padding:8px 0;border-bottom:1px dashed #eef2f7"><strong>${s.vessel}</strong><div class="muted">${r.from} → ${r.to} • ${fmtDate(s.depart)}</div></div>`;
+      }).join('');
+    }
+
+    function openBooking(scheduleId){
+      const s = MOCK_SCHEDULES.find(x=>x.id===scheduleId);
+      if(!s) return alert('Jadwal tidak ditemukan');
+      const modal = el(`
+        <div class="modal-backdrop">
+          <div class="modal">
+            <h3>Pesan Tiket — ${s.vessel}</h3>
+            <div style=\"display:flex;flex-direction:column;gap:8px;margin-top:8px\">
+              <div class=\"muted\">${fmtDate(s.depart)} — Rp ${s.price.toLocaleString('id-ID')}</div>
+              <input id=\"passName\" placeholder=\"Nama penumpang\" />
+              <input id=\"passPhone\" placeholder=\"No HP\" />
+              <div style=\"display:flex;gap:8px;margin-top:8px\">
+                <button class=\"btn btn-primary\" onclick=\"confirmBooking(${s.id})\">Konfirmasi & Bayar</button>
+                <button class=\"btn btn-ghost\" onclick=\"closeModal()\">Batal</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `);
+      document.body.appendChild(modal);
+    }
+    function closeModal(){ const m = document.querySelector('.modal-backdrop'); if(m) m.remove(); }
+    function confirmBooking(scheduleId){
+      const name = document.getElementById('passName').value || 'Penumpang';
+      const phone = document.getElementById('passPhone').value || 'N/A';
+      closeModal();
+      alert(`Booking berhasil untuk ${name}. (Simulasi)
+Silakan lanjutkan pembayaran di gateway.`);
+    }
+
+    function fakeLogin(){ alert('Login simulasi berhasil'); navigate('#home'); }
+    function fakeRegister(){ alert('Pendaftaran simulasi berhasil'); navigate('#login'); }
+
+    let map, vesselMarkers = {};
+    function initMap(){
+      if(map) return;
+      map = L.map('map').setView([-7.235,112.74], 10);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, attribution:'© OpenStreetMap'}).addTo(map);
+
+      for(const id in VESSELS){
+        const v = VESSELS[id];
+        const m = L.marker([v.lat, v.lon]).addTo(map).bindPopup(`<strong>${v.name}</strong>`);
+        vesselMarkers[id] = m;
+      }
+
+      setInterval(()=>{
+        for(const id in VESSELS){
+          const v = VESSELS[id];
+          v.lat += (Math.random()-0.5)*0.002;
+          v.lon += (Math.random()-0.5)*0.002;
+          const m = vesselMarkers[id];
+          if(m){ m.setLatLng([v.lat, v.lon]); m.getPopup().setContent(`<strong>${v.name}</strong><div class=\"muted\">${v.lat.toFixed(4)}, ${v.lon.toFixed(4)}</div>`); }
+        }
+      }, 2000);
+    }
+
+    function centerVessel(id){
+      const v = VESSELS[id];
+      if(!v) return;
+      if(map) map.setView([v.lat, v.lon], 12);
+      else { navigate('#pelacakan'); setTimeout(()=>centerVessel(id), 600); }
+    }
+
+    // Expose a few functions for inline handlers
+    window.doSearch = doSearch;
+    window.openBooking = openBooking;
+    window.closeModal = closeModal;
+    window.confirmBooking = confirmBooking;
+    window.fakeLogin = fakeLogin;
+    window.fakeRegister = fakeRegister;
+    window.centerVessel = centerVessel;
+    window.navigate = navigate;
+  </script></body>
+</html>
